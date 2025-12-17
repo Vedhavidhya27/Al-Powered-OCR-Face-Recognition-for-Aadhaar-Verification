@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Loan Application Form</title>
+</head>
+<body>
+    <h2>Loan Application Form</h2>
+
+    <form method="POST" enctype="multipart/form-data">
+        {{ form.hidden_tag() }}
+        <p>{{ form.full_name.label }} {{ form.full_name }}</p>
+        <p>{{ form.dob.label }} {{ form.dob }}</p>
+        <p>{{ form.aadhaar_number.label }} {{ form.aadhaar_number }}</p>
+        <p>{{ form.mobile.label }} {{ form.mobile }}</p>
+        <p>{{ form.email.label }} {{ form.email }}</p>
+        <p>{{ form.address.label }} <input type="text" id="address" name="address" value="{{ form.address.data }}" readonly></p>
+        <p>{{ form.aadhaar_upload.label }} {{ form.aadhaar_upload }}</p>
+        <p>{{ form.loan_amount.label }} {{ form.loan_amount }}</p>
+        <p>{{ form.loan_purpose.label }} {{ form.loan_purpose }}</p>
+        <p>{{ form.submit }}</p>
+    </form>
+
+    <h3>Verify Address</h3>
+    <button onclick="getLocation()">Check Address</button>
+    <p id="gps_address"></p>
+    <p id="verification_result"></p>
+
+    <!-- ⚠️ Utility Bill Upload Section (Hidden Until Address Mismatch) -->
+    <div id="utility_bill_section" style="display: none;">
+        <h3>⚠ Address Mismatch - Upload Utility Bill</h3>
+        <form id="utilityBillForm" enctype="multipart/form-data">
+            <input type="file" id="utility_bill" name="utility_bill">
+            <button type="button" onclick="uploadUtilityBill()">Upload Utility Bill</button>
+        </form>
+        <p id="upload_status"></p>
+    </div>
+
+    <script>
+    // ✅ 1️⃣ Auto-Fill Address When Aadhaar is Uploaded
+    document.querySelector("input[type='file']").addEventListener("change", function(event) {
+        event.preventDefault();  // Prevent form submission
+
+        let file = event.target.files[0];
+        if (!file) return;
+
+        let formData = new FormData();
+        formData.append("file", file);
+
+        fetch("/upload", {
+            method: "POST",
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.aadhaar_address) {
+                document.getElementById("address").value = data.aadhaar_address; // ✅ Autofill Aadhaar Address
+            } else {
+                alert("Error extracting address from Aadhaar.");
+            }
+        })
+        .catch(error => console.error("Error extracting address:", error));
+    });
+
+    // ✅ 2️⃣ Function to Get User's GPS Location
+    function getLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(sendLocation, showError);
+        } else {
+            alert("Geolocation is not supported by this browser.");
+        }
+    }
+
+    // ✅ 3️⃣ Send GPS Data to Backend & Handle Address Match
+    function sendLocation(position) {
+        let aadhaarAddress = document.getElementById("address").value; // Get Aadhaar Address
+
+        if (!aadhaarAddress) {
+            alert("Please upload Aadhaar and extract the address first.");
+            return;
+        }
+
+        fetch("/verify-location", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                aadhaar_address: aadhaarAddress
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.gps_address) {
+                document.getElementById("gps_address").innerText = "GPS Address: " + data.gps_address;
+            } else {
+                document.getElementById("gps_address").innerText = "Error fetching GPS address.";
+            }
+
+            document.getElementById("verification_result").innerText = data.message;
+
+            if (data.status === "Mismatch") {
+                document.getElementById("utility_bill_section").style.display = "block";
+            } else {
+                document.getElementById("utility_bill_section").style.display = "none";
+            }
+        })
+        .catch(error => console.error("Error:", error));
+    }
+
+    // ✅ Handle GPS Errors
+    function showError(error) {
+        let message = "";
+        switch (error.code) {
+            case error.PERMISSION_DENIED:
+                message = "User denied the request for Geolocation.";
+                break;
+            case error.POSITION_UNAVAILABLE:
+                message = "Location information is unavailable.";
+                break;
+            case error.TIMEOUT:
+                message = "The request to get user location timed out.";
+                break;
+            case error.UNKNOWN_ERROR:
+                message = "An unknown error occurred.";
+                break;
+        }
+        alert("GPS Error: " + message);
+    }
+
+    // ✅ 4️⃣ Upload Utility Bill (If Address Mismatch)
+    function uploadUtilityBill() {
+        let fileInput = document.getElementById("utility_bill");
+        let file = fileInput.files[0];
+
+        if (!file) {
+            alert("Please select a Utility Bill to upload.");
+            return;
+        }
+
+        let formData = new FormData();
+        formData.append("file", file);
+
+        fetch("/upload-utility-bill", {
+            method: "POST",
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById("upload_status").innerText = data.message;
+        })
+        .catch(error => console.error("Error:", error));
+    }
+    </script>
+
+</body>
+</html>

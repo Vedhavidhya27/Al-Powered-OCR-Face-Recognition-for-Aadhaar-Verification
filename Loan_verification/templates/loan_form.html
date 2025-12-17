@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Loan Application Form</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 600px;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.1);
+            margin-top: 30px;
+        }
+        h2, h3 {
+            color: #007bff;
+            font-weight: 600;
+        }
+        label {
+            font-weight: 500;
+        }
+        .form-control {
+            border-radius: 5px;
+        }
+        button, input[type="submit"] {
+            transition: all 0.3s;
+        }
+        button:hover, input[type="submit"]:hover {
+            background-color: #0056b3;
+            transform: scale(1.05);
+        }
+        #utility_bill_section {
+            display: none;
+            background-color: #ffebee;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2 class="text-center"><i class="fas fa-file-invoice-dollar"></i> Loan Application Form</h2>
+        <form method="POST" enctype="multipart/form-data">
+            {{ form.hidden_tag() }}
+            <div class="mb-3">
+                {{ form.full_name.label(class="form-label") }}
+                {{ form.full_name(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                {{ form.dob.label(class="form-label") }}
+                {{ form.dob(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                {{ form.aadhaar_number.label(class="form-label") }}
+                {{ form.aadhaar_number(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                {{ form.mobile.label(class="form-label") }}
+                {{ form.mobile(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                {{ form.email.label(class="form-label") }}
+                {{ form.email(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Address</label>
+                <input type="text" id="address" name="address" class="form-control" value="{{ form.address.data }}" readonly>
+            </div>
+            <div class="mb-3">
+                {{ form.aadhaar_upload.label(class="form-label") }}
+                {{ form.aadhaar_upload(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                {{ form.loan_amount.label(class="form-label") }}
+                {{ form.loan_amount(class="form-control") }}
+            </div>
+            <div class="mb-3">
+                {{ form.loan_purpose.label(class="form-label") }}
+                {{ form.loan_purpose(class="form-control") }}
+            </div>
+            <button type="submit" id="submit_button" class="btn btn-primary w-100" disabled>Submit <i class="fas fa-paper-plane"></i></button>
+        </form>
+
+        <h3 class="mt-4"><i class="fas fa-map-marker-alt"></i> Verify Address</h3>
+        <button class="btn btn-outline-primary w-100" onclick="getLocation()">Check Address</button>
+        <p id="gps_address" class="mt-2"></p>
+        <p id="verification_result"></p>
+
+        <div id="utility_bill_section">
+            <h3><i class="fas fa-exclamation-triangle"></i> Address Mismatch - Upload Utility Bill</h3>
+            <form id="utilityBillForm" enctype="multipart/form-data">
+                <input type="file" id="utility_bill" name="utility_bill" class="form-control mb-2">
+                <button type="button" class="btn btn-danger w-100" onclick="uploadUtilityBill()">Upload Utility Bill</button>
+            </form>
+            <p id="utility_bill_address"></p>
+            <p id="utility_verification_result"></p>
+        </div>
+    </div>
+    <script>
+    // ✅ 1️⃣ Auto-Fill Address When Aadhaar is Uploaded
+    document.querySelector("input[type='file']").addEventListener("change", function(event) {
+        event.preventDefault();  // Prevent form submission
+
+        let file = event.target.files[0];
+        if (!file) return;
+
+        let formData = new FormData();
+        formData.append("file", file);
+
+        fetch("/upload", {
+            method: "POST",
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.aadhaar_address) {
+                document.getElementById("address").value = data.aadhaar_address; // ✅ Autofill Aadhaar Address
+            } else {
+                alert("Error extracting address from Aadhaar.");
+            }
+        })
+        .catch(error => console.error("Error extracting address:", error));
+    });
+
+    // ✅ 2️⃣ Function to Get User's GPS Location
+    function getLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(sendLocation, showError);
+        } else {
+            alert("Geolocation is not supported by this browser.");
+        }
+    }
+
+    // ✅ 3️⃣ Send GPS Data to Backend & Handle Address Match
+    function sendLocation(position) {
+        let aadhaarAddress = document.getElementById("address").value; // Get Aadhaar Address
+
+        if (!aadhaarAddress) {
+            alert("Please upload Aadhaar and extract the address first.");
+            return;
+        }
+
+        fetch("/verify-location", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                aadhaar_address: aadhaarAddress
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.gps_address) {
+                document.getElementById("gps_address").innerText = "GPS Address: " + data.gps_address;
+            } else {
+                document.getElementById("gps_address").innerText = "Error fetching GPS address.";
+            }
+
+            document.getElementById("verification_result").innerText = data.message;
+
+            if (data.status === "Mismatch") {
+                document.getElementById("utility_bill_section").style.display = "block";
+            } else {
+                document.getElementById("utility_bill_section").style.display = "none";
+                document.getElementById("submit_button").disabled = false; // ✅ Enable form submission
+            }
+        })
+        .catch(error => console.error("Error:", error));
+    }
+
+    // ✅ Handle GPS Errors
+    function showError(error) {
+        let message = "";
+        switch (error.code) {
+            case error.PERMISSION_DENIED:
+                message = "User denied the request for Geolocation.";
+                break;
+            case error.POSITION_UNAVAILABLE:
+                message = "Location information is unavailable.";
+                break;
+            case error.TIMEOUT:
+                message = "The request to get user location timed out.";
+                break;
+            case error.UNKNOWN_ERROR:
+                message = "An unknown error occurred.";
+                break;
+        }
+        alert("GPS Error: " + message);
+    }
+
+    // ✅ 4️⃣ Upload Utility Bill and Extract Address
+    function uploadUtilityBill() {
+        let fileInput = document.getElementById("utility_bill");
+        let file = fileInput.files[0];
+
+        if (!file) {
+            alert("Please select a Utility Bill to upload.");
+            return;
+        }
+
+        let formData = new FormData();
+        formData.append("file", file);
+
+        fetch("/extract-utility-address", {
+            method: "POST",
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.utility_address) {
+                document.getElementById("utility_bill_address").innerText = "Utility Bill Address: " + data.utility_address;
+
+                // ✅ Now verify with Aadhaar Address
+                verifyUtilityBill(data.utility_address);
+            } else {
+                alert("Error extracting address from Utility Bill.");
+            }
+        })
+        .catch(error => console.error("Error:", error));
+    }
+
+    // ✅ 5️⃣ Verify Utility Bill Address Against Aadhaar Address
+    function verifyUtilityBill(utilityAddress) {
+        let aadhaarAddress = document.getElementById("address").value;  // Get Aadhaar Address
+
+        fetch("/verify-utility-bill", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                aadhaar_address: aadhaarAddress,
+                utility_address: utilityAddress
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById("utility_verification_result").innerText = data.message;
+
+            if (data.status === "Matched") {
+                alert("✅ Address Verified! You can now submit the form.");
+                document.getElementById("submit_button").disabled = false; // ✅ Enable form submission
+            } else {
+                alert("⚠ Address Mismatch! Please upload a valid Utility Bill.");
+                document.getElementById("submit_button").disabled = true; // ❌ Disable form submission
+            }
+        })
+        .catch(error => console.error("Error:", error));
+    }
+    </script>
+
+</body>
+</html>
